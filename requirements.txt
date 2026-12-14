@@ -1,0 +1,29 @@
+# doc2md: everything needed to run it (Python 3.11 or newer).
+#   pip install -r requirements.txt
+# Run it with:  python -m doc2md input.pdf -o out
+# Keep in step with pyproject.toml.
+
+# PDF, Word and PowerPoint
+pymupdf>=2.0
+pymupdf-layout>=2.0
+python-docx>=1.1
+python-pptx>=1.0
+lxml>=5
+
+# images and shape detection
+pillow>=10
+numpy>=1.26
+opencv-python-headless>=4.8
+
+# settings and model servers
+pyyaml>=6
+httpx>=0.27
+huggingface_hub>=0.30
+
+# Docling page parser (--parser docling). Large: it brings PyTorch.
+# Remove this line if you only use the builtin or nemotron_parse parser.
+docling>=2.100
+
+# Not listed on purpose:
+#   vLLM goes in its own environment on the GPU server: pip install -U "vllm[audio]"
+#   Only for --backend transformers: pip install "transformers>=4.49" "torch>=2.3" "accelerate>=0.33"
