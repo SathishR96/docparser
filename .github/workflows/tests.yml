@@ -1,0 +1,36 @@
+name: tests
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: LibreOffice (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer fonts-dejavu-core
+      - name: LibreOffice (macOS)
+        if: runner.os == 'macOS'
+        run: brew install --cask libreoffice
+      - name: Install
+        run: python -m pip install -e .
+      - name: Samples
+        run: python tests/make_samples.py samples
+      - name: Pipeline tests
+        run: python tests/test_pipeline.py
+      - name: Model and parser tests
+        run: python tests/test_parsers.py
+      - name: Robustness tests
+        run: python tests/test_robustness.py
+      - name: Benchmark smoke test
+        run: python -m doc2md.bench --n 2 --difficulty easy --tracks native,cv -o bench_ci
+      - name: CLI offline run
+        run: python -m doc2md samples -o out_ci --backend none

@@ -1,0 +1,103 @@
+# doc2md configuration. Every key is optional; defaults are in doc2md/pipeline.py.
+
+# ---- which model, which page parser -------------------------------------------
+# Same as --llm and --parser on the command line.
+llm: gemma                    # gemma | nemotron | any name you add under llms
+parser: builtin               # builtin | docling | nemotron_parse
+
+llms:                         # Hugging Face models; start the servers with serve_vllm.sh
+  gemma:
+    backend: vllm
+    base_url: http://localhost:8001/v1
+    served_name: gemma        # the name the server uses; the weights behind it are free to change
+    model: google/gemma-4-31B-it-qat-w4a16-ct
+  nemotron:
+    backend: vllm
+    base_url: http://localhost:8002/v1
+    served_name: nemotron
+    model: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4
+  # other ways to run a Hub model:
+  # hosted:  {backend: hf_inference, model: Qwen/Qwen2.5-VL-72B-Instruct, provider: null}   # needs HF_TOKEN
+  # local:   {backend: transformers, model: Qwen/Qwen2.5-VL-7B-Instruct, device_map: auto}  # use workers: 1
+
+parsers:
+  builtin: {}                 # PDF text layer + drawings; the Perceiver agent on scans
+  docling:                    # pip install -e ".[docling]"; runs in this process, CPU or GPU
+    device: auto              # auto | cpu | cuda | mps
+    ocr_lang: null            # e.g. [english]; names depend on the OCR engine Docling picks
+  nemotron_parse:
+    base_url: http://localhost:8003/v1
+    served_name: nemotron-parse
+    model: nvidia/Nemotron-3.5-Parse
+    passes: 2                 # 2 = read each table and chart again, enlarged; 1 = faster
+  # for docling and nemotron_parse, on scans:
+  #   check_figures: true     # also ask the model where the diagrams are (parsers miss flowcharts)
+
+model:                        # shared by every llm; anything set here wins over the entry above
+  max_pixels: 1003520         # 1280*28*28; raise for dense diagrams
+  temperature: 0.1
+  max_tokens: 4096
+  thinking: false             # true = the model reasons before each answer: slower, sometimes better
+  thinking_tokens: 8000
+  cache_dir: .doc2md_cache    # repeat runs reuse answers (kept per model weights); null disables
+  retry_attempts: 4           # 5xx / timeouts: exponential backoff
+  retry_backoff: 2.0
+  fallback: null              # an llms name used when this model keeps failing, e.g. nemotron
+
+coord_mode: auto              # auto | norm1000 | yx1000 (Gemma) | absolute (Qwen2.5-VL)
+probe_coords: true            # with auto: measure once per file how the model writes boxes
+dpi: 200                      # page render resolution
+scanned_char_threshold: 40    # fewer text-layer characters than this = scanned page
+render_office_pages: true     # LibreOffice render of DOCX/PPTX pages (optional)
+workers: 2                    # pages processed in parallel (use 1 with transformers)
+
+# ---- hard inputs -------------------------------------------------------------
+clean:                        # scan clean-up (each step runs only when measured necessary)
+  fix_orientation: true       # 90° turns from text-line structure
+  deskew: true                # up to max_skew degrees
+  max_skew: 12
+  flatten_background: true    # shadows, yellowed paper
+  denoise: true
+  contrast: true
+  upscale: true               # low-resolution scans up to min_long_side_px
+  min_long_side_px: 2000
+check_upside_down: true       # ask the model about 180° (one tiny call per scanned page)
+clean_images: true            # contrast/denoise/upscale embedded pictures
+min_image_area: 4096          # smaller pictures are decoration and skipped
+dedupe_images: true           # identical pictures (logos, repeated diagrams) read once
+region_workers: 3             # regions of one page read in parallel
+
+tile_diagrams: true           # big diagrams read in overlapping close-up tiles ...
+tile_below_scale: 0.6         # ... when the model would otherwise see < 60% resolution
+tile_overlap: 0.18
+cv_shapes: true               # OpenCV shape measurement votes on the model's shapes
+cv_min_conf: 0.8
+mark_boxes: true              # id tags drawn on boxes before tracing arrows
+edge_votes: 2                 # arrows read twice (two methods); disagreements go to the critic
+
+cv_tables: true               # ruled-grid detection checks row/column counts and merges
+table_rows_per_call: 30       # taller tables are read in bands with the header repeated
+stitch_tables: true           # tables continued on the next page are joined
+
+escalation_model: null        # an llms name that retries diagrams that stay doubtful, e.g. nemotron
+escalate_below: 0.7
+
+max_review_rounds: 2          # critic -> fix rounds per diagram
+review_tables: true           # critic checks vision-read tables
+render_for_critic: true       # show the critic our rendered Mermaid (needs `mmdc` on PATH)
+
+flow_table_threshold: 0.3     # how arrow-ish a table must be to count as a flowchart
+table_flow_output: both       # both | flowchart | table
+
+shape_mode: auto              # auto | classic | v11  (see README: shape fidelity)
+source_comments: true         # <!-- page 3 --> / <!-- diagram: ... --> comments
+review_comments: true         # <!-- REVIEW: ... --> where the agents were unsure
+embed_diagram_images: false   # also link the original diagram picture under each Mermaid block
+include_notes: true           # PPTX speaker notes
+
+# ---- whole-page understanding -------------------------------------------------
+compose_pages: auto           # after reading every piece, look at the whole page and regroup:
+                              #   label/value tiles, grids, people cards, legends -> tables;
+                              #   split sentences joined; reading order fixed. Every word must
+                              #   come from the page (checked). auto = pages laid out in pieces
+compose_min_blocks: 5

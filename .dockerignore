@@ -1,0 +1,5 @@
+out*
+bench*
+samples
+.doc2md_cache
+**/__pycache__
